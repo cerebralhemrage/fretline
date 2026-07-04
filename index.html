@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fretline — Interactive Tab Player</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --stage:#14100d;
+    --tolex:#241c14;
+    --tolex-edge:#3a2e20;
+    --paper:#f3ead8;
+    --paper-dim:#e7dcc4;
+    --ink:#2a241c;
+    --ink-soft:#8a7d66;
+    --amber:#f5a524;
+    --amber-deep:#c97a12;
+    --cream:#ede4d2;
+    --mono:'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--stage);
+    color:var(--cream);
+    font-family:'Archivo', system-ui, sans-serif;
+    display:flex; flex-direction:column;
+    min-height:100vh;
+  }
+
+  header{
+    display:flex; align-items:baseline; gap:18px; flex-wrap:wrap;
+    padding:18px 22px 12px;
+  }
+  .logo{
+    font-family:'Bebas Neue', Impact, sans-serif;
+    font-size:34px; letter-spacing:3px; color:var(--amber);
+    line-height:1;
+  }
+  .logo small{
+    display:block; font-family:'Archivo'; font-size:10px; letter-spacing:2.5px;
+    color:var(--ink-soft); text-transform:uppercase; margin-top:2px;
+  }
+  .songs{display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; align-items:center;}
+  .song-btn{
+    background:transparent; border:1px solid var(--tolex-edge); color:var(--cream);
+    font-family:'Archivo'; font-size:13px; padding:8px 14px; border-radius:6px;
+    cursor:pointer; transition:border-color .15s, color .15s;
+    display:flex; align-items:center; gap:8px;
+  }
+  .song-btn:hover{border-color:var(--amber-deep);}
+  .song-btn.active{border-color:var(--amber); color:var(--amber);}
+  .song-btn .kind{
+    font-family:var(--mono); font-size:9px; letter-spacing:1px;
+    color:var(--ink-soft); border:1px solid var(--tolex-edge);
+    padding:2px 5px; border-radius:4px;
+  }
+  .song-btn.active .kind{color:var(--amber-deep); border-color:var(--amber-deep);}
+  .song-btn .bpm{color:var(--ink-soft); font-size:11px;}
+
+  .sheet-wrap{
+    flex:1; margin:4px 22px 14px; border-radius:10px;
+    background:var(--paper);
+    box-shadow:0 10px 40px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,0,0,.15);
+    overflow-x:auto; overflow-y:hidden;
+    position:relative;
+    scrollbar-color:var(--amber-deep) var(--paper-dim);
+  }
+  .sheet-inner{position:relative; height:100%;}
+  .song-head{
+    position:sticky; left:22px; top:0; display:inline-block;
+    padding-top:12px; z-index:3; pointer-events:none;
+  }
+  .song-title{
+    font-family:'Bebas Neue', Impact, sans-serif; font-size:22px; letter-spacing:2px;
+    color:var(--ink); line-height:1;
+  }
+  .song-meta{
+    font-family:var(--mono); font-size:11px; color:var(--ink-soft); margin-top:2px;
+  }
+  svg text{user-select:none;}
+  .cursor{
+    position:absolute; top:54px; width:2px; height:150px;
+    background:var(--amber);
+    box-shadow:0 0 10px 2px rgba(245,165,36,.55);
+    border-radius:2px;
+    pointer-events:none; z-index:2;
+    will-change:transform;
+  }
+  .loop-region{
+    position:absolute; top:54px; height:150px;
+    background:rgba(245,165,36,.10);
+    border-left:2px solid rgba(201,122,18,.7);
+    border-right:2px solid rgba(201,122,18,.7);
+    pointer-events:none; z-index:1;
+  }
+  .note-g text.fret{fill:var(--ink); font-family:var(--mono); font-weight:700; font-size:14px;}
+  .note-g rect.halo{fill:var(--paper);}
+  .note-g.pm text.fret{fill:var(--ink-soft); font-size:12.5px;}
+  .note-g.ghost text.fret{fill:var(--ink-soft); font-size:11.5px;}
+  .note-g.hit text.fret{fill:var(--amber-deep);}
+  .note-g.hit rect.halo{fill:#fbe9c6;}
+
+  .amp{
+    margin:0 22px 20px; border-radius:12px;
+    background:linear-gradient(180deg, #2b2218, var(--tolex));
+    border:1px solid var(--tolex-edge);
+    box-shadow:0 -4px 24px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06);
+    padding:14px 20px;
+    display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+  }
+  .jewel{
+    width:14px; height:14px; border-radius:50%;
+    background:#4a3413; box-shadow:inset 0 0 3px #000;
+    flex:none;
+  }
+  .jewel.on{
+    background:radial-gradient(circle at 35% 35%, #ffd98a, var(--amber) 60%, var(--amber-deep));
+    animation:pulse var(--beat, .6s) ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{box-shadow:0 0 6px 1px rgba(245,165,36,.5);}
+    50%{box-shadow:0 0 14px 4px rgba(245,165,36,.9);}
+  }
+  @media (prefers-reduced-motion: reduce){ .jewel.on{animation:none; box-shadow:0 0 10px 3px rgba(245,165,36,.7);} }
+
+  .transport{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  .btn{
+    background:#1c150e; color:var(--cream);
+    border:1px solid var(--tolex-edge); border-radius:8px;
+    font-family:'Archivo'; font-size:13px; font-weight:600;
+    padding:10px 16px; cursor:pointer;
+    transition:border-color .15s, background .15s, opacity .15s;
+  }
+  .btn:hover:not(:disabled){border-color:var(--amber-deep);}
+  .btn:disabled{opacity:.4; cursor:default;}
+  .btn:focus-visible, .song-btn:focus-visible, input:focus-visible{
+    outline:2px solid var(--amber); outline-offset:2px;
+  }
+  .btn.play{
+    min-width:96px; background:var(--amber); color:#1c1104; border-color:var(--amber-deep);
+    font-size:14px; letter-spacing:.5px;
+  }
+  .btn.play:hover{background:#ffb63f;}
+  .btn.toggled{border-color:var(--amber); color:var(--amber);}
+  .btn.small{padding:8px 11px; font-size:11px; font-family:var(--mono);}
+
+  .knob-group{display:flex; flex-direction:column; gap:5px; min-width:160px; flex:1; max-width:280px;}
+  .knob-label{
+    display:flex; justify-content:space-between;
+    font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--ink-soft);
+  }
+  .knob-label .val{font-family:var(--mono); color:var(--amber); font-size:12px; letter-spacing:0;}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:3px;
+    background:#0e0a06; border:1px solid var(--tolex-edge); cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:18px; height:18px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #6b5a44, #2b2116);
+    border:1px solid var(--amber-deep); box-shadow:0 2px 4px rgba(0,0,0,.6);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:18px; height:18px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #6b5a44, #2b2116);
+    border:1px solid var(--amber-deep); box-shadow:0 2px 4px rgba(0,0,0,.6);
+  }
+  .speed-presets{display:flex; gap:6px;}
+
+  .deck{
+    width:100%; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    border-top:1px solid var(--tolex-edge); padding-top:12px;
+  }
+  .deck-label{
+    font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--ink-soft);
+    flex:none;
+  }
+  .track-name{
+    font-family:var(--mono); font-size:11px; color:var(--cream);
+    max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .yt-url{
+    background:#0e0a06; border:1px solid var(--tolex-edge); border-radius:8px;
+    color:var(--cream); font-family:var(--mono); font-size:11px;
+    padding:9px 10px; width:210px;
+  }
+  .src-group{display:flex; gap:6px;}
+  .offset-group{display:none; align-items:center; gap:8px; flex:1; min-width:200px; max-width:400px;}
+  .offset-group.show{display:flex;}
+  .offset-group input[type=range]{flex:1;}
+  .yt-holder{
+    display:none; width:214px; height:120px; border-radius:8px; overflow:hidden;
+    border:1px solid var(--tolex-edge); flex:none;
+  }
+  .yt-holder.show{display:block;}
+  .rate-note{font-family:var(--mono); font-size:10px; color:var(--ink-soft);}
+
+  .hint{
+    width:100%; text-align:center; font-size:11px; color:var(--ink-soft); letter-spacing:.3px;
+  }
+  @media (max-width:640px){
+    .amp{gap:12px; padding:12px 14px;}
+    .knob-group{min-width:140px;}
+    header{padding:14px 14px 8px;}
+    .sheet-wrap,.amp{margin-left:12px; margin-right:12px;}
+    .yt-url{width:150px;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">FRETLINE<small>tab &amp; groove player</small></div>
+  <nav class="songs" id="songNav" aria-label="Song list"></nav>
+</header>
+
+<div class="sheet-wrap" id="sheetWrap" aria-label="Tablature sheet">
+  <div class="sheet-inner" id="sheetInner">
+    <div class="loop-region" id="loopRegion" hidden></div>
+    <div class="cursor" id="cursor"></div>
+  </div>
+</div>
+
+<div class="amp" role="group" aria-label="Playback controls">
+  <div class="jewel" id="jewel" aria-hidden="true"></div>
+
+  <div class="transport">
+    <button class="btn play" id="playBtn" aria-label="Play or pause">&#9654; Play</button>
+    <button class="btn" id="stopBtn" aria-label="Stop and rewind">&#9632; Stop</button>
+    <button class="btn toggled" id="loopBtn" aria-pressed="true">Loop</button>
+    <button class="btn" id="countBtn" aria-pressed="false">Count-in</button>
+    <button class="btn small" id="loopABtn" title="Set loop start at the current bar">A</button>
+    <button class="btn small" id="loopBBtn" title="Set loop end after the current bar">B</button>
+    <button class="btn small" id="loopClearBtn" title="Clear loop region" disabled>&#10005;</button>
+    <span class="rate-note" id="regionVal"></span>
+  </div>
+
+  <div class="knob-group">
+    <div class="knob-label"><span>Tempo</span><span class="val" id="bpmVal">104 BPM</span></div>
+    <input type="range" id="bpmSlider" min="40" max="220" value="104" aria-label="Tempo in beats per minute">
+  </div>
+
+  <div class="speed-presets" aria-label="Speed presets">
+    <button class="btn small" data-speed="0.5">50%</button>
+    <button class="btn small" data-speed="0.75">75%</button>
+    <button class="btn small" data-speed="1">100%</button>
+  </div>
+
+  <div class="knob-group" style="max-width:170px;">
+    <div class="knob-label"><span>Volume</span><span class="val" id="volVal">80</span></div>
+    <input type="range" id="volSlider" min="0" max="100" value="80" aria-label="Volume">
+  </div>
+
+  <!-- backing deck -->
+  <div class="deck">
+    <span class="deck-label">Backing</span>
+    <input type="file" id="fileInput" accept="audio/*" hidden>
+    <button class="btn" id="loadBtn">Load audio&hellip;</button>
+    <span class="track-name" id="trackName">no file</span>
+    <input class="yt-url" type="text" id="ytUrl" placeholder="YouTube link or video ID"
+           aria-label="YouTube link or video ID">
+    <button class="btn" id="ytLoadBtn">Load video</button>
+
+    <span class="deck-label">Source</span>
+    <div class="src-group" role="group" aria-label="Backing source">
+      <button class="btn small toggled" id="srcOff">Off</button>
+      <button class="btn small" id="srcFile" disabled>File</button>
+      <button class="btn small" id="srcYt" disabled>Video</button>
+    </div>
+    <button class="btn toggled" id="synthBtn" aria-pressed="true">Synth</button>
+    <span class="rate-note" id="ytRateVal"></span>
+
+    <div class="offset-group" id="offsetGroup">
+      <button class="btn small" id="nudgeBack" aria-label="Nudge offset back 50 milliseconds">&minus;50ms</button>
+      <input type="range" id="offsetSlider" min="0" max="30" step="0.05" value="0" aria-label="Sync offset in seconds">
+      <button class="btn small" id="nudgeFwd" aria-label="Nudge offset forward 50 milliseconds">+50ms</button>
+      <span class="knob-label" style="flex:none;"><span class="val" id="offsetVal">0.00s</span></span>
+    </div>
+
+    <div class="yt-holder" id="ytHolderWrap"><div id="ytHolder"></div></div>
+  </div>
+
+  <div class="hint">
+    Click the tab to jump &middot; Space plays / pauses &middot; A/B loop a section for woodshedding &middot;
+    Load your own audio file or a YouTube link to play along — offset lines it up with bar 1,
+    and the tempo slider slows the recording too (video snaps to YouTube's speed steps).
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   FRETLINE v3 — guitar + drum tab player
+   New: A/B loop region · count-in click · YouTube backing (IFrame API)
+   ================================================================ */
+
+/* ---------- constants ---------- */
+const TPM = 16;
+const TICK_W = 27;
+const MEASURE_W = TPM * TICK_W;
+const PAD_L = 74;
+const PAD_R = 40;
+const TOP = 78;
+const GAP = 24;
+const GTR_STRINGS = ['e','B','G','D','A','E'];
+const DRUM_LANES  = ['CR','HH','SN','T1','FT','KD'];
+const OPEN_FREQ = {1:329.63, 2:246.94, 3:196.00, 4:146.83, 5:110.00, 6:82.41};
+const YT_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/* ---------- song builders ---------- */
+function boogieBar(bass, hStr, f1, f2){
+  const ev = [];
+  for(let i=0;i<8;i++){
+    const f = (i % 4 < 2) ? f1 : f2;
+    ev.push({t:i*2, dur:2, notes:[bass, {s:hStr, f}]});
+  }
+  return ev;
+}
+function arpBar(ch){
+  const order = ['b','3','2','1','2','3','2','1'];
+  return order.map((k,i)=>{
+    const n = k==='b' ? ch.b : {s:+k, f:ch[k]};
+    return {t:i*2, dur:2, notes:[n]};
+  });
+}
+function chugBar(stabA, stabB){
+  const ev = [];
+  const chug = t => ev.push({t, dur:1, pm:true, notes:[{s:6,f:0}]});
+  [0,1,2].forEach(chug); [4,5,6].forEach(chug);
+  ev.push({t:7, dur:2, notes:stabA});
+  [8,9,10].forEach(chug);
+  ev.push({t:11, dur:2, notes:stabB});
+  [12,13,14].forEach(chug);
+  return ev;
+}
+function drumBar(pat){
+  const byTick = new Map();
+  DRUM_LANES.forEach((lane, li)=>{
+    const str = pat[lane];
+    if(!str) return;
+    for(let t=0; t<TPM; t++){
+      const c = str[t];
+      if(!c || c==='-') continue;
+      if(!byTick.has(t)) byTick.set(t, []);
+      byTick.get(t).push({s:li+1, sym:c});
+    }
+  });
+  return [...byTick.entries()].sort((a,b)=>a[0]-b[0])
+    .map(([t, notes])=>({t, dur:1, notes}));
+}
+
+/* ---------- demo material (all original riffs & grooves) ---------- */
+const E  = {bass:{s:6,f:0}, h:5};
+const A  = {bass:{s:5,f:0}, h:4};
+const B7 = {bass:{s:5,f:2}, h:4};
+const CH = {
+  Am:{b:{s:5,f:0}, 3:2, 2:1, 1:0},
+  C: {b:{s:5,f:3}, 3:0, 2:1, 1:0},
+  F: {b:{s:4,f:3}, 3:2, 2:1, 1:1},
+  G: {b:{s:6,f:3}, 3:0, 2:0, 1:3},
+};
+const G5 = [{s:6,f:3},{s:5,f:5}];
+const A5 = [{s:6,f:5},{s:5,f:7}];
+const E5 = [{s:6,f:0},{s:5,f:2}];
+
+const MONEY_A = drumBar({ HH:'x-x-x-x-x-x-x-x-', SN:'----o-------o---', KD:'o-------o-------' });
+const MONEY_B = drumBar({ HH:'x-x-x-x-x-x-x-x-', SN:'----o-------o---', KD:'o------o--o-----' });
+const MONEY_FILL = drumBar({
+  HH:'x-x-x-x---------', SN:'----o---oo-oo---',
+  T1:'------------oo--', FT:'--------------oo', KD:'o-------o-------',
+});
+const DRIVE_A = drumBar({
+  CR:'x---------------', HH:'--x-x-x-x-x-x-x-',
+  SN:'----o-------o---', KD:'o--o----o-o-----',
+});
+const DRIVE_B = drumBar({ HH:'x-x-x-x-x-x-x-x-', SN:'----o-------o---', KD:'o--o----o-o-----' });
+const DRIVE_FILL = drumBar({
+  HH:'x-x-x-x-x-------', SN:'----o-----oo-o-o',
+  FT:'--------------o-', KD:'o--o----o-------',
+});
+const FUNK_A = drumBar({ HH:'xxxxxxxxxxxxxxxx', SN:'----o--g--g-o--g', KD:'o--o--o---o-----' });
+const FUNK_B = drumBar({ HH:'xxxxxxxxxxxxxxxx', SN:'----o--g--g-o--g', KD:'o--o--o---oo---o' });
+const FUNK_FILL = drumBar({
+  HH:'xxxxxxxx--------', SN:'----o--g-o-oo-g-',
+  T1:'----------o-----', FT:'-------------o--', KD:'o--o--o-o-------',
+});
+
+const SONGS = [
+  {
+    title:'Delta Dust', sub:'12-bar boogie in E · original', bpm:104, kind:'guitar',
+    measures:[
+      ...[1,2,3,4].map(()=>boogieBar(E.bass, E.h, 2, 4)),
+      ...[1,2].map(()=>boogieBar(A.bass, A.h, 2, 4)),
+      ...[1,2].map(()=>boogieBar(E.bass, E.h, 2, 4)),
+      boogieBar(B7.bass, B7.h, 4, 6),
+      boogieBar(A.bass, A.h, 2, 4),
+      boogieBar(E.bass, E.h, 2, 4),
+      boogieBar(B7.bass, B7.h, 4, 6),
+    ],
+  },
+  {
+    title:'Ghost Lantern', sub:'fingerpicked · original', bpm:76, kind:'guitar',
+    measures:[CH.Am, CH.C, CH.F, CH.G, CH.Am, CH.C, CH.F, CH.G].map(arpBar),
+  },
+  {
+    title:'Iron Valley', sub:'palm-muted riff · original', bpm:138, kind:'guitar',
+    measures:[
+      chugBar(G5, A5), chugBar(G5, A5), chugBar(A5, G5), chugBar(E5, E5),
+      chugBar(G5, A5), chugBar(G5, A5), chugBar(A5, G5), chugBar(A5, E5),
+    ],
+  },
+  {
+    title:'Pocket Study', sub:'money beat + fill · original groove', bpm:96, kind:'drums',
+    measures:[MONEY_A, MONEY_A, MONEY_B, MONEY_FILL, MONEY_A, MONEY_A, MONEY_B, MONEY_FILL],
+  },
+  {
+    title:'Driving Eight', sub:'rock groove · original', bpm:138, kind:'drums',
+    measures:[DRIVE_A, DRIVE_B, DRIVE_B, DRIVE_FILL, DRIVE_A, DRIVE_B, DRIVE_B, DRIVE_FILL],
+  },
+  {
+    title:'Funk Sixteen', sub:'16th hats, ghost notes · original', bpm:100, kind:'drums',
+    measures:[FUNK_A, FUNK_B, FUNK_A, FUNK_FILL, FUNK_A, FUNK_B, FUNK_A, FUNK_FILL],
+  },
+];
+
+/* ---------- state ---------- */
+let song = SONGS[0];
+let bpm = song.bpm;
+let volume = 0.8;
+let looping = true;
+let countIn = false;
+let playing = false;
+let synthOn = true;
+let posTick = 0;
+let anchorTick = 0, anchorTime = 0;
+let pendingAnchor = null;
+let nextTick = 0, nextTickTime = 0;
+let schedTimer = null, rafId = null;
+let loopA = null, loopB = null;
+let clickNodes = [];
+
+let ctx = null, master = null, backingGain = null;
+let backingBuffer = null, backingSrc = null;
+let backingMode = 'off';                 // 'off' | 'file' | 'yt'
+const offs = {file:0, yt:0};
+
+let ytPlayer = null, ytReady = false, ytTimers = [];
+
+const bufferCache = new Map();
+let noteIndex = new Map();
+let eventsByTick = new Map();
+
+const $ = id => document.getElementById(id);
+const sheetWrap = $('sheetWrap'), sheetInner = $('sheetInner'), cursor = $('cursor');
+
+/* ---------- audio core ---------- */
+function ensureCtx(){
+  if(ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain();
+  master.gain.value = volume;
+  backingGain = ctx.createGain();
+  backingGain.gain.value = 0.9;
+  backingGain.connect(master);
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 5;
+  master.connect(comp).connect(ctx.destination);
+}
+
+/* --- guitar: Karplus–Strong pluck --- */
+function pluckBuffer(freq, muted){
+  const key = freq.toFixed(1) + (muted ? 'm' : '');
+  if(bufferCache.has(key)) return bufferCache.get(key);
+  const sr = ctx.sampleRate;
+  const dur = muted ? 0.32 : 1.7;
+  const N = Math.max(2, Math.round(sr / freq));
+  const len = Math.floor(sr * dur);
+  const buf = ctx.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  let prev = 0;
+  for(let i=0; i<N; i++){
+    const n = Math.random()*2 - 1;
+    d[i] = (n + prev) * 0.5;
+    prev = n;
+  }
+  const damp = muted ? 0.92 : 0.9962;
+  for(let i=N; i<len; i++){
+    d[i] = damp * 0.5 * (d[i-N] + d[i-N+1 < len ? i-N+1 : i-N]);
+  }
+  const fade = Math.floor(sr * 0.04);
+  for(let i=len-fade; i<len; i++) d[i] *= (len-i)/fade;
+  bufferCache.set(key, buf);
+  return buf;
+}
+function playPluck(stringNo, fret, time, muted){
+  const freq = OPEN_FREQ[stringNo] * Math.pow(2, fret/12);
+  const src = ctx.createBufferSource();
+  src.buffer = pluckBuffer(freq, muted);
+  const g = ctx.createGain();
+  g.gain.value = muted ? 0.55 : 0.42;
+  src.connect(g).connect(master);
+  src.start(time);
+}
+
+/* --- drums: synthesized kit --- */
+function noiseBuffer(dur){
+  const key = 'noise' + dur;
+  if(bufferCache.has(key)) return bufferCache.get(key);
+  const sr = ctx.sampleRate, len = Math.floor(sr*dur);
+  const buf = ctx.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  bufferCache.set(key, buf);
+  return buf;
+}
+function envGain(time, peak, dur){
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(peak, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+  g.connect(master);
+  return g;
+}
+function drumKick(time, vel){
+  const o = ctx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(130, time);
+  o.frequency.exponentialRampToValueAtTime(44, time + 0.11);
+  o.connect(envGain(time, 0.9*vel, 0.22));
+  o.start(time); o.stop(time + 0.25);
+  const n = ctx.createBufferSource(); n.buffer = noiseBuffer(0.05);
+  const hp = ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value = 900;
+  n.connect(hp).connect(envGain(time, 0.25*vel, 0.03));
+  n.start(time);
+}
+function drumSnare(time, vel){
+  const n = ctx.createBufferSource(); n.buffer = noiseBuffer(0.3);
+  const bp = ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value = 1900; bp.Q.value = 0.6;
+  n.connect(bp).connect(envGain(time, 0.75*vel, 0.16));
+  n.start(time);
+  const o = ctx.createOscillator(); o.type='triangle';
+  o.frequency.setValueAtTime(210, time);
+  o.frequency.exponentialRampToValueAtTime(150, time + 0.08);
+  o.connect(envGain(time, 0.32*vel, 0.1));
+  o.start(time); o.stop(time + 0.12);
+}
+function drumHat(time, vel, open){
+  const n = ctx.createBufferSource(); n.buffer = noiseBuffer(open ? 0.6 : 0.08);
+  const hp = ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value = 7200;
+  n.connect(hp).connect(envGain(time, 0.32*vel, open ? 0.45 : 0.05));
+  n.start(time);
+}
+function drumCrash(time, vel){
+  const n = ctx.createBufferSource(); n.buffer = noiseBuffer(1.6);
+  const hp = ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value = 4200;
+  n.connect(hp).connect(envGain(time, 0.5*vel, 1.4));
+  n.start(time);
+}
+function drumTom(time, vel, hi){
+  const o = ctx.createOscillator(); o.type='sine';
+  o.frequency.setValueAtTime(hi ? 200 : 130, time);
+  o.frequency.exponentialRampToValueAtTime(hi ? 120 : 78, time + 0.16);
+  o.connect(envGain(time, 0.7*vel, 0.3));
+  o.start(time); o.stop(time + 0.35);
+}
+function playDrum(lane, sym, time){
+  const accent = (sym === 'X' || sym === 'O');
+  const ghost  = (sym === 'g');
+  const vel = accent ? 1.15 : ghost ? 0.32 : 1;
+  switch(DRUM_LANES[lane-1]){
+    case 'CR': drumCrash(time, vel); break;
+    case 'HH': drumHat(time, vel, sym === 'o' || sym === 'O'); break;
+    case 'SN': drumSnare(time, vel); break;
+    case 'T1': drumTom(time, vel, true); break;
+    case 'FT': drumTom(time, vel, false); break;
+    case 'KD': drumKick(time, vel); break;
+  }
+}
+function scheduleCountIn(startAt){
+  for(let i=0;i<4;i++){
+    const t = startAt + i*(60/bpm);
+    const o = ctx.createOscillator(); o.type='square';
+    o.frequency.value = i===0 ? 1568 : 1046;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+0.07);
+    o.connect(g).connect(master);
+    o.start(t); o.stop(t+0.09);
+    clickNodes.push(o);
+  }
+}
+function killClicks(){
+  clickNodes.forEach(o=>{ try{o.stop();}catch(e){} });
+  clickNodes = [];
+}
+
+/* ---------- rendering ---------- */
+function totalTicks(){ return song.measures.length * TPM; }
+function tickToX(t){ return PAD_L + t * TICK_W; }
+const sptBase = () => 60/song.bpm/4;
+
+function renderSheet(){
+  sheetInner.querySelectorAll('svg, .song-head').forEach(n=>n.remove());
+  noteIndex = new Map();
+  eventsByTick = new Map();
+
+  const isDrums = song.kind === 'drums';
+  const lanes = isDrums ? DRUM_LANES : GTR_STRINGS;
+
+  const W = PAD_L + song.measures.length * MEASURE_W + PAD_R;
+  const H = TOP + 5*GAP + 46;
+  sheetInner.style.width = W + 'px';
+  sheetInner.style.height = H + 'px';
+
+  const head = document.createElement('div');
+  head.className = 'song-head';
+  head.innerHTML = '<div class="song-title"></div><div class="song-meta"></div>';
+  head.querySelector('.song-title').textContent = song.title;
+  head.querySelector('.song-meta').textContent =
+    (isDrums ? 'DRUMS · ' : 'GUITAR · ') + '4/4 · base ' + song.bpm + ' bpm · ' + song.sub;
+  sheetInner.appendChild(head);
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.style.position = 'absolute'; svg.style.left = 0; svg.style.top = 0;
+
+  const line = (x1,y1,x2,y2,stroke,w)=>{
+    const l = document.createElementNS(NS,'line');
+    l.setAttribute('x1',x1); l.setAttribute('y1',y1);
+    l.setAttribute('x2',x2); l.setAttribute('y2',y2);
+    l.setAttribute('stroke',stroke); l.setAttribute('stroke-width',w);
+    svg.appendChild(l);
+  };
+  const text = (x,y,str,size,fill,anchor)=>{
+    const t = document.createElementNS(NS,'text');
+    t.setAttribute('x',x); t.setAttribute('y',y);
+    t.setAttribute('font-size',size); t.setAttribute('fill',fill);
+    t.setAttribute('text-anchor',anchor||'middle');
+    t.setAttribute('font-family','var(--mono)');
+    t.textContent = str;
+    svg.appendChild(t);
+  };
+
+  const endX = W - PAD_R + 10;
+
+  for(let m=0; m<song.measures.length; m++)
+    for(let b=1; b<4; b++){
+      const x = tickToX(m*TPM + b*4);
+      line(x, TOP, x, TOP+5*GAP, 'rgba(42,36,28,.08)', 1);
+    }
+  for(let s=0; s<6; s++){
+    const y = TOP + s*GAP;
+    line(PAD_L-14, y, endX, y, 'rgba(42,36,28,.45)', 1);
+    text(PAD_L-34, y+4, lanes[s], isDrums ? 10 : 12, 'var(--ink-soft)', 'middle');
+  }
+  for(let m=0; m<=song.measures.length; m++){
+    const bx = (m===0) ? PAD_L-14 : tickToX(m*TPM) - TICK_W/2;
+    line(bx, TOP, bx, TOP+5*GAP, 'rgba(42,36,28,.55)', m===song.measures.length?2.5:1.5);
+    if(m < song.measures.length)
+      text(bx+6, TOP-12, String(m+1), 10, 'var(--ink-soft)', 'start');
+  }
+
+  song.measures.forEach((events, m)=>{
+    events.forEach(ev=>{
+      const globalTick = m*TPM + ev.t;
+      eventsByTick.set(globalTick, (eventsByTick.get(globalTick)||[]).concat([ev]));
+      const g = document.createElementNS(NS,'g');
+      const ghost = isDrums && ev.notes.some(n=>n.sym==='g');
+      g.setAttribute('class', 'note-g' + (ev.pm ? ' pm' : '') + (ghost ? ' ghost' : ''));
+      const x = tickToX(globalTick);
+      ev.notes.forEach(n=>{
+        const y = TOP + (n.s-1)*GAP;
+        const label = isDrums ? (n.sym === 'g' ? '(o)' : n.sym) : String(n.f);
+        const halfW = 6 + (label.length-1)*4;
+        const halo = document.createElementNS(NS,'rect');
+        halo.setAttribute('x', x-halfW); halo.setAttribute('y', y-8);
+        halo.setAttribute('width', halfW*2); halo.setAttribute('height', 16);
+        halo.setAttribute('class','halo');
+        g.appendChild(halo);
+        const t = document.createElementNS(NS,'text');
+        t.setAttribute('x',x); t.setAttribute('y',y+5);
+        t.setAttribute('text-anchor','middle');
+        t.setAttribute('class','fret');
+        t.textContent = label;
+        g.appendChild(t);
+      });
+      svg.appendChild(g);
+      noteIndex.set(globalTick, (noteIndex.get(globalTick)||[]).concat([g]));
+    });
+    if(!isDrums && events.some(e=>e.pm))
+      text(tickToX(m*TPM)+2, TOP+5*GAP+22, 'P.M.', 10, 'var(--ink-soft)', 'start');
+  });
+
+  sheetInner.appendChild(svg);
+  moveCursor(posTick);
+  updateRegionUI();
+}
+
+function moveCursor(tickFloat){
+  cursor.style.transform = 'translateX(' + tickToX(tickFloat) + 'px)';
+}
+function autoScroll(tickFloat){
+  const x = tickToX(tickFloat);
+  const vw = sheetWrap.clientWidth;
+  const target = x - vw*0.35;
+  if(Math.abs(sheetWrap.scrollLeft - target) > 2 && x > vw*0.35)
+    sheetWrap.scrollLeft = target;
+}
+
+/* ---------- loop region ---------- */
+function regionActive(){ return loopA != null && loopB != null && loopB > loopA; }
+function loopBounds(){ return regionActive() ? [loopA, loopB] : [0, totalTicks()]; }
+function updateRegionUI(){
+  const el = $('loopRegion');
+  if(regionActive()){
+    el.hidden = false;
+    el.style.left = tickToX(loopA) + 'px';
+    el.style.width = (loopB - loopA)*TICK_W + 'px';
+    $('regionVal').textContent = 'bars ' + (loopA/TPM+1) + '\u2013' + (loopB/TPM);
+  } else {
+    el.hidden = true;
+    $('regionVal').textContent = '';
+  }
+  $('loopABtn').classList.toggle('toggled', loopA != null);
+  $('loopBBtn').classList.toggle('toggled', loopB != null);
+  $('loopClearBtn').disabled = (loopA == null && loopB == null);
+}
+function curTick(){ return playing ? currentFloatTick() : posTick; }
+
+/* ---------- transport / scheduler ---------- */
+const sptNow = () => 60/bpm/4;
+
+function commitPending(){
+  if(pendingAnchor && ctx.currentTime >= pendingAnchor.time){
+    anchorTick = pendingAnchor.tick;
+    anchorTime = pendingAnchor.time;
+    pendingAnchor = null;
+  }
+}
+function currentFloatTick(){
+  if(!playing) return posTick;
+  commitPending();
+  if(!pendingAnchor && ctx.currentTime < anchorTime) return anchorTick; // count-in / start latency
+  return anchorTick + (ctx.currentTime - anchorTime)/sptNow();
+}
+
+function scheduler(){
+  const LOOKAHEAD = 0.12;
+  while(nextTickTime < ctx.currentTime + LOOKAHEAD){
+    const evs = eventsByTick.get(nextTick);
+    if(evs){
+      if(synthOn){
+        evs.forEach(ev=>ev.notes.forEach(n=>{
+          if(song.kind === 'drums') playDrum(n.s, n.sym, nextTickTime);
+          else playPluck(n.s, n.f, nextTickTime, !!ev.pm);
+        }));
+      }
+      flashNotes(nextTick, nextTickTime);
+    }
+    nextTick++;
+    nextTickTime += sptNow();
+    const [ls, le] = loopBounds();
+    if(nextTick >= le || nextTick >= totalTicks()){
+      if(looping){
+        nextTick = ls;
+        pendingAnchor = {tick: ls, time: nextTickTime};
+        scheduleBackingRestart(nextTickTime, ls);
+      } else {
+        const stopAt = (nextTickTime - ctx.currentTime)*1000;
+        setTimeout(()=>{ if(playing){ stop(); } }, Math.max(0, stopAt));
+        break;
+      }
+    }
+  }
+}
+
+function flashNotes(tick, when){
+  const delay = Math.max(0, (when - ctx.currentTime))*1000;
+  setTimeout(()=>{
+    const gs = noteIndex.get(tick);
+    if(!gs) return;
+    gs.forEach(g=>{
+      g.classList.add('hit');
+      setTimeout(()=>g.classList.remove('hit'), 220);
+    });
+  }, delay);
+}
+
+/* ---------- backing: audio file ---------- */
+function stopFileBacking(){
+  if(backingSrc){ try{ backingSrc.stop(); }catch(e){} backingSrc = null; }
+}
+function startFileBacking(when, tick){
+  stopFileBacking();
+  if(!backingBuffer) return;
+  const rate = bpm / song.bpm;
+  const audioPos = offs.file + tick * sptBase();
+  if(audioPos >= backingBuffer.duration) return;
+  backingSrc = ctx.createBufferSource();
+  backingSrc.buffer = backingBuffer;
+  backingSrc.playbackRate.value = rate;
+  backingSrc.connect(backingGain);
+  backingSrc.start(when, Math.max(0, audioPos));
+}
+
+/* ---------- backing: YouTube ---------- */
+function extractYtId(str){
+  str = (str||'').trim();
+  const m = str.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
+  if(m) return m[1];
+  if(/^[\w-]{11}$/.test(str)) return str;
+  return null;
+}
+function loadYtApi(cb){
+  if(window.YT && window.YT.Player){ cb(); return; }
+  const prev = window.onYouTubeIframeAPIReady;
+  window.onYouTubeIframeAPIReady = ()=>{ if(prev) prev(); cb(); };
+  if(!document.getElementById('ytApiScript')){
+    const s = document.createElement('script');
+    s.id = 'ytApiScript';
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = ()=>{ $('ytRateVal').textContent = 'YouTube blocked here — download the file and open it in your browser'; };
+    document.head.appendChild(s);
+  }
+}
+function nearestYtRate(r){
+  return YT_RATES.reduce((a,b)=>Math.abs(b-r)<Math.abs(a-r)?b:a);
+}
+function clearYtTimers(){ ytTimers.forEach(clearTimeout); ytTimers = []; }
+function ytSeekPlay(when, tick){
+  if(!ytReady) return;
+  const rate = nearestYtRate(bpm / song.bpm);
+  const pos = offs.yt + tick * sptBase();
+  $('ytRateVal').textContent = 'video ' + rate + '\u00d7';
+  const ms = Math.max(0, (when - ctx.currentTime)*1000);
+  ytTimers.push(setTimeout(()=>{
+    try{
+      ytPlayer.setPlaybackRate(rate);
+      ytPlayer.seekTo(Math.max(0, pos), true);
+      ytPlayer.playVideo();
+    }catch(e){}
+  }, ms));
+}
+function ytPause(){
+  clearYtTimers();
+  if(ytReady){ try{ ytPlayer.pauseVideo(); }catch(e){} }
+}
+
+function scheduleBackingStart(when, tick){
+  if(backingMode === 'file') startFileBacking(when, tick);
+  else if(backingMode === 'yt') ytSeekPlay(when, tick);
+}
+function scheduleBackingRestart(when, tick){
+  if(backingMode === 'file') startFileBacking(when, tick);
+  else if(backingMode === 'yt') ytSeekPlay(when, tick); // re-seek corrects any drift each loop
+}
+function stopAllBacking(){
+  stopFileBacking();
+  ytPause();
+}
+
+/* ---------- play / pause / seek ---------- */
+function play(){
+  ensureCtx();
+  if(ctx.state === 'suspended') ctx.resume();
+  playing = true;
+  pendingAnchor = null;
+  const startAt = ctx.currentTime + 0.08;
+  const preRoll = countIn ? 4*(60/bpm) : 0;
+  anchorTick = posTick;
+  anchorTime = startAt + preRoll;
+  if(countIn) scheduleCountIn(startAt);
+  nextTick = Math.ceil(posTick) % totalTicks();
+  nextTickTime = anchorTime + (nextTick - posTick)*sptNow();
+  scheduleBackingStart(anchorTime, posTick);
+  schedTimer = setInterval(scheduler, 25);
+  scheduler();
+  rafId = requestAnimationFrame(frame);
+  $('playBtn').innerHTML = '&#10073;&#10073; Pause';
+  $('jewel').classList.add('on');
+  updateBeatVar();
+}
+function pause(){
+  posTick = currentFloatTick() % totalTicks();
+  playing = false;
+  pendingAnchor = null;
+  clearInterval(schedTimer);
+  cancelAnimationFrame(rafId);
+  killClicks();
+  stopAllBacking();
+  $('playBtn').innerHTML = '&#9654; Play';
+  $('jewel').classList.remove('on');
+}
+function stop(){
+  if(playing) pause();
+  posTick = regionActive() ? loopA : 0;
+  moveCursor(posTick);
+  if(!regionActive()) sheetWrap.scrollLeft = 0;
+  else autoScroll(posTick);
+}
+function seek(tick){
+  tick = Math.max(0, Math.min(tick, totalTicks()-0.01));
+  if(playing){ pause(); posTick = tick; play(); }
+  else { posTick = tick; moveCursor(tick); }
+}
+function retime(){
+  if(playing){ const t = currentFloatTick() % totalTicks(); pause(); posTick = t; play(); }
+  updateBeatVar();
+}
+function frame(){
+  if(!playing) return;
+  let t = currentFloatTick();
+  t = Math.max(0, Math.min(t, totalTicks()));
+  moveCursor(t);
+  autoScroll(t);
+  rafId = requestAnimationFrame(frame);
+}
+function updateBeatVar(){
+  document.documentElement.style.setProperty('--beat', (60/bpm)+'s');
+}
+
+/* ---------- wiring ---------- */
+function loadSong(i){
+  if(playing) pause();
+  song = SONGS[i];
+  bpm = song.bpm;
+  posTick = 0;
+  loopA = loopB = null;
+  $('bpmSlider').value = bpm;
+  $('bpmVal').textContent = bpm + ' BPM';
+  document.querySelectorAll('.song-btn').forEach((b,j)=>b.classList.toggle('active', j===i));
+  renderSheet();
+  sheetWrap.scrollLeft = 0;
+  updateBeatVar();
+}
+
+SONGS.forEach((s,i)=>{
+  const b = document.createElement('button');
+  b.className = 'song-btn';
+  b.innerHTML = '<span class="kind">' + (s.kind==='drums'?'DRM':'GTR') + '</span>'
+    + s.title + '<span class="bpm">' + s.bpm + '</span>';
+  b.addEventListener('click', ()=>loadSong(i));
+  $('songNav').appendChild(b);
+});
+
+$('playBtn').addEventListener('click', ()=> playing ? pause() : play());
+$('stopBtn').addEventListener('click', stop);
+$('loopBtn').addEventListener('click', e=>{
+  looping = !looping;
+  e.currentTarget.classList.toggle('toggled', looping);
+  e.currentTarget.setAttribute('aria-pressed', looping);
+});
+$('countBtn').addEventListener('click', e=>{
+  countIn = !countIn;
+  e.currentTarget.classList.toggle('toggled', countIn);
+  e.currentTarget.setAttribute('aria-pressed', countIn);
+});
+
+/* A/B loop region */
+$('loopABtn').addEventListener('click', ()=>{
+  loopA = Math.floor(curTick()/TPM)*TPM;
+  if(loopB != null && loopB <= loopA) loopB = null;
+  updateRegionUI();
+});
+$('loopBBtn').addEventListener('click', ()=>{
+  loopB = (Math.floor(curTick()/TPM)+1)*TPM;
+  if(loopA == null || loopB <= loopA) loopA = Math.max(0, loopB - TPM);
+  updateRegionUI();
+});
+$('loopClearBtn').addEventListener('click', ()=>{
+  loopA = loopB = null;
+  updateRegionUI();
+});
+
+/* tempo (debounced retime so slider drags don't stutter the backing) */
+let bpmTimer = null;
+function setBpm(v){
+  bpm = v;
+  $('bpmSlider').value = v;
+  $('bpmVal').textContent = v + ' BPM';
+  clearTimeout(bpmTimer);
+  bpmTimer = setTimeout(retime, 140);
+}
+$('bpmSlider').addEventListener('input', e=>setBpm(+e.target.value));
+document.querySelectorAll('[data-speed]').forEach(b=>{
+  b.addEventListener('click', ()=>setBpm(Math.round(song.bpm * (+b.dataset.speed))));
+});
+$('volSlider').addEventListener('input', e=>{
+  volume = e.target.value/100;
+  $('volVal').textContent = e.target.value;
+  if(master) master.gain.value = volume;
+  if(ytReady){ try{ ytPlayer.setVolume(volume*100); }catch(err){} }
+});
+
+/* backing: audio file */
+$('loadBtn').addEventListener('click', ()=>$('fileInput').click());
+$('fileInput').addEventListener('change', async e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  ensureCtx();
+  $('trackName').textContent = 'decoding\u2026';
+  try{
+    const arr = await file.arrayBuffer();
+    backingBuffer = await ctx.decodeAudioData(arr);
+    $('trackName').textContent = file.name;
+    $('srcFile').disabled = false;
+    setBackingMode('file');
+  }catch(err){
+    backingBuffer = null;
+    $('trackName').textContent = 'could not decode that file';
+    $('srcFile').disabled = true;
+  }
+});
+
+/* backing: YouTube */
+$('ytLoadBtn').addEventListener('click', ()=>{
+  const id = extractYtId($('ytUrl').value);
+  if(!id){ $('ytRateVal').textContent = 'paste a YouTube link or 11-char ID'; return; }
+  ensureCtx();
+  $('ytRateVal').textContent = 'loading video\u2026';
+  loadYtApi(()=>{
+    $('ytHolderWrap').classList.add('show');
+    if(!ytPlayer){
+      ytPlayer = new YT.Player('ytHolder', {
+        width:214, height:120, videoId:id,
+        playerVars:{controls:1, playsinline:1, rel:0},
+        events:{
+          onReady:()=>{
+            ytReady = true;
+            $('srcYt').disabled = false;
+            $('ytRateVal').textContent = 'video ready';
+            try{ ytPlayer.setVolume(volume*100); }catch(e){}
+            setBackingMode('yt');
+          },
+          onError:()=>{
+            $('ytRateVal').textContent = 'video won\u2019t embed (owner disabled it) — try another';
+          },
+        },
+      });
+    } else {
+      try{
+        ytPlayer.cueVideoById(id);
+        ytReady = true;
+        $('srcYt').disabled = false;
+        $('ytRateVal').textContent = 'video ready';
+        setBackingMode('yt');
+      }catch(e){
+        $('ytRateVal').textContent = 'could not load that video';
+      }
+    }
+  });
+});
+
+/* source switching */
+function setBackingMode(m){
+  backingMode = m;
+  ['Off','File','Yt'].forEach(k=>{
+    $('src'+k).classList.toggle('toggled', m === k.toLowerCase());
+  });
+  if(m === 'off'){
+    $('offsetGroup').classList.remove('show');
+    stopAllBacking();
+  } else {
+    $('offsetGroup').classList.add('show');
+    if(m === 'file' && backingBuffer)
+      $('offsetSlider').max = Math.min(60, Math.max(5, backingBuffer.duration - 1)).toFixed(1);
+    else
+      $('offsetSlider').max = 60;
+    $('offsetSlider').value = offs[m];
+    $('offsetVal').textContent = offs[m].toFixed(2) + 's';
+    if(m !== 'yt') ytPause();
+    if(m !== 'file') stopFileBacking();
+  }
+  if(playing) retime();
+}
+$('srcOff').addEventListener('click', ()=>setBackingMode('off'));
+$('srcFile').addEventListener('click', ()=>setBackingMode('file'));
+$('srcYt').addEventListener('click', ()=>setBackingMode('yt'));
+$('synthBtn').addEventListener('click', e=>{
+  synthOn = !synthOn;
+  e.currentTarget.classList.toggle('toggled', synthOn);
+  e.currentTarget.setAttribute('aria-pressed', synthOn);
+});
+
+/* sync offset (per source) */
+function setOffset(v){
+  if(backingMode === 'off') return;
+  offs[backingMode] = Math.max(0, v);
+  $('offsetSlider').value = offs[backingMode];
+  $('offsetVal').textContent = offs[backingMode].toFixed(2) + 's';
+  if(playing) retime();
+}
+$('offsetSlider').addEventListener('input', e=>setOffset(+e.target.value));
+$('nudgeBack').addEventListener('click', ()=>setOffset(offs[backingMode] - 0.05));
+$('nudgeFwd').addEventListener('click', ()=>setOffset(offs[backingMode] + 0.05));
+
+/* sheet + keyboard */
+sheetWrap.addEventListener('click', e=>{
+  if(e.target.closest('button')) return;
+  const rect = sheetInner.getBoundingClientRect();
+  seek((e.clientX - rect.left - PAD_L)/TICK_W);
+});
+window.addEventListener('keydown', e=>{
+  if(e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('input, button, iframe'))){
+    e.preventDefault();
+    playing ? pause() : play();
+  }
+});
+
+loadSong(0);
+</script>
+</body>
+</html>
